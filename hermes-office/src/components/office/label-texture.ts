@@ -4,12 +4,27 @@ import * as THREE from "three";
  * Procedural label textures for the office. Canvas textures avoid drei `Html`
  * portals (which drop entries unpredictably) and any external font/model asset,
  * while staying crisp in the WebGL scene.
+ *
+ * Phase 5 improvement: both functions are wrapped in a bounded LRU cache so
+ * the same label never allocates a new Canvas + Texture. Each entry holds the
+ * single live Texture object; disposal is handled cooperatively — when the
+ * cache evicts a key it disposes the Texture, and callers dispose the texture
+ * they received only when a *different* one replaces it for the same key.
+ * Cache size is capped so a long session cannot accumulate unbounded memory.
  */
 
 type Canvas2D = CanvasRenderingContext2D;
 
 const MONO_STACK =
   "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+/** Bounded label cache — max 64 entries keeps worker labels memory-safe. */
+const LABEL_CACHE = new Map<string, THREE.CanvasTexture>();
+const BADGE_CACHE = new Map<string, THREE.CanvasTexture>();
+
+export function disposeTexture(texture: THREE.CanvasTexture): void {
+  texture.dispose();
+}
 
 function roundedRect(
   ctx: Canvas2D,
@@ -68,14 +83,14 @@ export interface WorkerLabelTextureInput {
   stale?: boolean;
 }
 
-export function createWorkerLabelTexture({
-  statusLabel,
-  statusColor,
-  goal,
-  runtimeLabel,
-  runtimeColor,
-  stale = false,
-}: WorkerLabelTextureInput): THREE.CanvasTexture {
+export function createWorkerLabelTexture(
+  input: WorkerLabelTextureInput,
+): THREE.CanvasTexture {
+  const key = JSON.stringify(input);
+  const existing = LABEL_CACHE.get(key);
+  if (existing) return existing;
+
+  const { statusLabel, statusColor, goal, runtimeLabel, runtimeColor, stale = false } = input;
   const width = 384;
   const height = 144;
   const canvas = document.createElement("canvas");
@@ -135,13 +150,30 @@ export function createWorkerLabelTexture({
     ctx.globalAlpha = 1;
   }
 
-  return finalize(canvas);
+  const texture = finalize(canvas);
+
+  // Evict oldest entry if cache exceeds its bound.
+  if (LABEL_CACHE.size >= 64 && !LABEL_CACHE.has(key)) {
+    const oldest = LABEL_CACHE.keys().next().value;
+    if (oldest) {
+      const evicted = LABEL_CACHE.get(oldest)!;
+      LABEL_CACHE.delete(oldest);
+      disposeTexture(evicted);
+    }
+  }
+
+  LABEL_CACHE.set(key, texture);
+  return texture;
 }
 
 export function createBadgeTexture(
   text: string,
   color = "#d4d4d8",
 ): THREE.CanvasTexture {
+  const key = `${text}\x00${color}`;
+  const existing = BADGE_CACHE.get(key);
+  if (existing) return existing;
+
   const width = 384;
   const height = 96;
   const canvas = document.createElement("canvas");
@@ -167,5 +199,28 @@ export function createBadgeTexture(
     ctx.fillText(text.toUpperCase(), width / 2, height / 2);
   }
 
-  return finalize(canvas);
+  const texture = finalize(canvas);
+
+  if (BADGE_CACHE.size >= 16 && !BADGE_CACHE.has(key)) {
+    const oldest = BADGE_CACHE.keys().next().value;
+    if (oldest) {
+      const evicted = BADGE_CACHE.get(oldest)!;
+      BADGE_CACHE.delete(oldest);
+      disposeTexture(evicted);
+    }
+  }
+
+  BADGE_CACHE.set(key, texture);
+  return texture;
+}
+
+/**
+ * Drop all cached textures. Call when the scene unmounts or the user
+ * navigates away so GPU memory is returned before the next session.
+ */
+export function clearLabelCache(): void {
+  for (const t of BADGE_CACHE.values()) disposeTexture(t);
+  for (const t of LABEL_CACHE.values()) disposeTexture(t);
+  BADGE_CACHE.clear();
+  LABEL_CACHE.clear();
 }

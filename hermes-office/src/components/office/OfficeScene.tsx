@@ -37,7 +37,7 @@ import {
   type VisorMode,
 } from "@/lib/popi-behavior";
 import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
-import { createBadgeTexture } from "./label-texture";
+import { createBadgeTexture, clearLabelCache } from "./label-texture";
 import { PopiScreenAnchor, type PopiAnchorProbe } from "./PopiSpeechBubble";
 import { OfficeRoom } from "./Room";
 import { OfficeZones } from "./Zones";
@@ -47,12 +47,13 @@ import { Workstation } from "./Workstation";
 
 /**
  * Camera framing. The target sits between Popi and her workstation so both read
- * as the subject, and the direction keeps the asymmetric room (near left wall,
- * far right wall) in frame. `CAMERA_TARGET` is height 1.45 because Popi's head
- * sits around y = 2.2 at the character scale used in `popi.ts`.
+ * as the subject. The elevated direction keeps desks, monitors, workers, and
+ * the walkable floor readable together instead of making the room read like a
+ * low-angle cinematic shot. `CAMERA_TARGET` is kept above the floor so Popi's
+ * face and the workstation remain in the visual center.
  */
-const CAMERA_TARGET: [number, number, number] = [0, 1.45, 0.7];
-const CAMERA_DIRECTION = new THREE.Vector3(0.6, 0.45, 1).normalize();
+const CAMERA_TARGET: [number, number, number] = [0, 1.15, 0.7];
+const CAMERA_DIRECTION = new THREE.Vector3(0.72, 1.25, 1.05).normalize();
 const RETENTION_TICK_MS = 2000;
 
 type OrbitLike = {
@@ -349,8 +350,8 @@ function CameraRig({
   useEffect(() => {
     if (!cameraControlsRef) return;
     cameraControlsRef.current = {
-      zoomIn: () => zoomCameraByFactor(camera, controls, 0.84, 3.8, 15.0),
-      zoomOut: () => zoomCameraByFactor(camera, controls, 1.18, 3.8, 15.0),
+      zoomIn: () => zoomCameraByFactor(camera, controls, 0.84, 4.2, 18.0),
+      zoomOut: () => zoomCameraByFactor(camera, controls, 1.18, 4.2, 18.0),
       resetView: () => {
         onResetView?.();
         resetCameraView(camera, controls, defaultDistance);
@@ -371,7 +372,7 @@ function CameraRig({
       if (e.ctrlKey || e.metaKey || wheelZoomEnabled) {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 0.90 : 1.11;
-        zoomCameraByFactor(camera, controls, factor, 3.8, 15.0);
+        zoomCameraByFactor(camera, controls, factor, 4.2, 18.0);
       }
     };
 
@@ -401,6 +402,8 @@ export interface OfficeSceneProps {
   onSelectWorker?: (workerId: string | null) => void;
   wheelZoomEnabled?: boolean;
   cameraControlsRef?: React.MutableRefObject<OfficeSceneCameraControls | null>;
+  /** Phase 5: feed render-loop deltas into the adaptive quality controller. */
+  reportFrame?: (delta: number) => void;
 }
 
 export function OfficeScene({
@@ -418,6 +421,7 @@ export function OfficeScene({
   onSelectWorker,
   wheelZoomEnabled = false,
   cameraControlsRef,
+  reportFrame,
 }: OfficeSceneProps) {
   const now = useRetentionNow();
   const reducedMotion = usePrefersReducedMotion();
@@ -458,6 +462,16 @@ export function OfficeScene({
     () => new Map(visibleWorkers.map((worker) => [worker.id, worker])),
     [visibleWorkers],
   );
+
+  // Release cached label Textures when the scene unmounts so GPU memory is
+  // returned before the next session (Phase 5).
+  useEffect(() => clearLabelCache, []);
+
+  // Phase 5: report each loop delta to the adaptive quality controller. The
+  // controller is throttled internally, so this is one cheap call per frame.
+  useFrame((_state, delta) => {
+    reportFrame?.(delta);
+  });
 
   const workerExtent = useMemo(() => {
     return Math.max(
@@ -572,8 +586,8 @@ export function OfficeScene({
         enablePan={false}
         enableZoom={false}
         enableDamping
-        minDistance={3.8}
-        maxDistance={15.0}
+        minDistance={4.2}
+        maxDistance={18.0}
         maxPolarAngle={Math.PI / 2.05}
         target={CAMERA_TARGET}
       />

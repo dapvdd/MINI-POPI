@@ -38,6 +38,7 @@ import { getBodyColor } from "@/lib/popi";
 import type { VisorMode } from "@/lib/popi-behavior";
 import { getComposerState } from "@/lib/composer";
 import { OfficeScene, type OfficeSceneCameraControls } from "@/components/office/OfficeScene";
+import { useAdaptiveQuality } from "@/components/office/use-adaptive-quality";
 import {
   createPopiAnchorProbe,
   PopiSpeechBubble,
@@ -45,6 +46,12 @@ import {
 } from "@/components/office/PopiSpeechBubble";
 import { usePrefersReducedMotion } from "@/components/office/use-prefers-reduced-motion";
 import { RuntimeControl } from "@/components/RuntimeControl";
+import {
+  notify,
+  notifyLinkChange,
+  notifyWorkerDone,
+  NotificationCenter,
+} from "@/components/NotificationCenter";
 
 
 /* =========================================================
@@ -196,6 +203,13 @@ export default function Home() {
   const [wheelZoomEnabled, setWheelZoomEnabled] = useState(false);
   const cameraControlsRef = useRef<OfficeSceneCameraControls | null>(null);
   const reducedMotion = usePrefersReducedMotion();
+  const {
+    dpr: adaptiveDpr,
+    tier: qualityTier,
+    pinch: pinchQuality,
+    release: releaseQuality,
+    reportFrame,
+  } = useAdaptiveQuality("high");
 
   const syncedRef = useRef(false);
   const turnSeqRef = useRef(0);
@@ -455,6 +469,46 @@ export default function Home() {
     const handle = window.setTimeout(() => setOfficeWorkers(next), 0);
     return () => window.clearTimeout(handle);
   }, [hermesWorkers, runtimeWorkers, runtimeLive, connected]);
+
+  /* =========================================================
+     OPERATIONAL NOTIFICATIONS (Phase 6)
+     Raised only from real state transitions below. The store dedupes by key,
+     so replayed SSE frames cannot double-toast.
+  ========================================================= */
+
+  // Link-health transitions: Hermes SSE (hermes) and Gateway.
+  const linkSeenRef = useRef<Record<string, boolean>>({});
+  useEffect(() => {
+    const transitions: Array<[string, boolean]> = [
+      ["hermes-gateway", gatewayConnected],
+      ["hermes-sse", connected],
+    ];
+    for (const [label, up] of transitions) {
+      if (linkSeenRef.current[label] === undefined) {
+        linkSeenRef.current[label] = up;
+        continue;
+      }
+      if (linkSeenRef.current[label] === up) continue;
+      linkSeenRef.current[label] = up;
+      notifyLinkChange(label, up);
+    }
+  }, [gatewayConnected, connected]);
+
+  // Worker terminal transitions: only when a live worker actually lands on a
+  // terminal status we have not announced before.
+  const announcedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const worker of officeWorkers) {
+      const terminal =
+        worker.status === "completed" ||
+        worker.status === "failed" ||
+        worker.status === "error" ||
+        worker.status === "timeout";
+      if (!terminal || announcedRef.current.has(worker.id)) continue;
+      announcedRef.current.add(worker.id);
+      notifyWorkerDone({ title: officeWorkerTitle(worker) }, worker.status === "completed");
+    }
+  }, [officeWorkers]);
 
   /* =========================================================
      MULTI-RUNTIME EVENT STREAM (Phase M)
@@ -883,6 +937,8 @@ export default function Home() {
 
   return (
     <main className="flex min-h-dvh flex-col overflow-x-hidden bg-zinc-950 font-mono text-zinc-100 lg:h-dvh lg:overflow-hidden">
+      {/* OPERATIONAL NOTIFICATIONS (overlay) */}
+      <NotificationCenter />
       {/* HEADER */}
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-zinc-800 bg-zinc-900/60 px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -917,12 +973,14 @@ export default function Home() {
           >
             <Canvas
               shadows
-              dpr={[1, 2]}
+              dpr={adaptiveDpr}
               gl={{
                 toneMapping: THREE.ACESFilmicToneMapping,
                 toneMappingExposure: 1.2,
               }}
-              camera={{ position: [5, 4, 6], fov: 50 }}
+              // CameraRig establishes the runtime framing; this elevated
+              // fallback prevents the first rendered frame from being low-angle.
+              camera={{ position: [6.2, 9.4, 8.9], fov: 50 }}
             >
               <OfficeScene
                 status={status}
@@ -939,6 +997,7 @@ export default function Home() {
                 onSelectWorker={setSelectedWorkerId}
                 wheelZoomEnabled={wheelZoomEnabled}
                 cameraControlsRef={cameraControlsRef}
+                reportFrame={reportFrame}
               />
             </Canvas>
 
@@ -958,7 +1017,6 @@ export default function Home() {
               reducedMotion={reducedMotion}
             />
 
-            {/* Phantom visor toggle: opt out of the terminal effect. */}
             <div className="absolute right-3 top-[52px] flex items-center gap-1.5">
               <span className="text-[9px] uppercase tracking-widest text-zinc-600">
                 visor
@@ -979,6 +1037,43 @@ export default function Home() {
                   {mode}
                 </button>
               ))}
+            </div>
+
+            {/* Adaptive quality (Phase 5): shows the live tier and lets the
+                operator pinch 3D resolution. Auto-tuning never overrides a
+                manual pinch. */}
+            <div className="absolute left-3 top-[52px] flex items-center gap-1.5" data-quality-hud>
+              <span className="text-[9px] uppercase tracking-widest text-zinc-600">
+                render
+              </span>
+              <span
+                data-quality-tier={qualityTier}
+                className={`rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-widest ${
+                  qualityTier === "high"
+                    ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-300"
+                    : qualityTier === "medium"
+                      ? "border-amber-400/50 bg-amber-400/10 text-amber-300"
+                      : "border-red-400/50 bg-red-400/10 text-red-300"
+                }`}
+              >
+                {qualityTier}
+              </span>
+              <button
+                type="button"
+                onClick={pinchQuality}
+                title="Reduce render resolution"
+                className="rounded-full border border-zinc-700 bg-zinc-950/60 px-2 py-0.5 text-[9px] uppercase tracking-widest text-zinc-500 transition hover:border-zinc-500 hover:text-zinc-300"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={releaseQuality}
+                title="Restore auto render quality"
+                className="rounded-full border border-zinc-700 bg-zinc-950/60 px-2 py-0.5 text-[9px] uppercase tracking-widest text-zinc-500 transition hover:border-zinc-500 hover:text-zinc-300"
+              >
+                auto
+              </button>
             </div>
 
             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-transparent px-3 pb-2 pt-8">

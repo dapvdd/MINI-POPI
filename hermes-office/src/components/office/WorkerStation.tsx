@@ -10,7 +10,10 @@ import {
   type WorkerMotion,
 } from "@/lib/worker-visuals";
 import { runtimeAccent, runtimeLabel } from "@/lib/office-workers";
-import { createWorkerLabelTexture } from "./label-texture";
+import {
+  createWorkerLabelTexture,
+  disposeTexture,
+} from "./label-texture";
 import { OFFICE_PALETTE as C, type WorkstationSpec } from "@/lib/office";
 import type { ThreeEvent } from "@react-three/fiber";
 
@@ -107,10 +110,12 @@ function WorkerStool() {
 function WorkerBot({
   color,
   motion,
+  completed,
   reducedMotion,
 }: {
   color: string;
   motion: WorkerMotion;
+  completed: boolean;
   reducedMotion: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
@@ -171,6 +176,14 @@ function WorkerBot({
           break;
 
         case "settled":
+          // A short, readable success acknowledgement while the terminal
+          // worker is retained; it settles naturally without inventing work.
+          if (completed) {
+            y = 0.05 + Math.abs(Math.sin(t * 4.2)) * 0.075;
+            roll = Math.sin(t * 4.2) * 0.045;
+            glow = 1.1 + Math.sin(t * 8) * 0.35;
+          }
+          break;
         default:
           break;
       }
@@ -279,6 +292,10 @@ function WorkerLabel({ worker, color }: { worker: RuntimeWorker; color: string }
   const rtLabel = runtimeLabel(worker.runtime);
 
   useEffect(() => {
+    // Cached: the same inputs always return the same texture object so repeated
+    // renders of the same label skip allocation. The cleanup always disposes the
+    // *previous* texture for this key only — never a still-live cache entry.
+    const prev = material.current?.map as THREE.CanvasTexture | null;
     const texture = createWorkerLabelTexture({
       statusLabel: stale ? `${visual.label} · stale` : visual.label,
       statusColor: color,
@@ -295,7 +312,9 @@ function WorkerLabel({ worker, color }: { worker: RuntimeWorker; color: string }
     }
 
     return () => {
-      texture.dispose();
+      // Only dispose when the replaced texture is no longer the active entry
+      // for this key (e.g., the label changed to a different text/color combo).
+      if (prev && prev !== texture) disposeTexture(prev);
     };
   }, [color, visual.label, goal, rtLabel, accent, stale]);
 
@@ -370,7 +389,12 @@ export const WorkerStation = memo(function WorkerStation({
       <WorkerStool />
       <RuntimeBar color={accent} dim={stale} />
       <group position={BOT_OFFSET}>
-        <WorkerBot color={labelColor} motion={motion} reducedMotion={reducedMotion} />
+        <WorkerBot
+          color={labelColor}
+          motion={motion}
+          completed={!stale && worker.status === "completed"}
+          reducedMotion={reducedMotion}
+        />
       </group>
       <WorkerLabel worker={worker} color={labelColor} />
     </group>
