@@ -1,39 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# hermes-office — MINPOP web office
 
-## Getting Started
+The main MINI-POPI web app: a real-time 3D virtual office (Next.js 16,
+React 19, Three.js, React Three Fiber, Drei) where Popi and the worker
+agents reflect live agent state. The Next.js server holds one WebSocket
+connection to a local Hermes Gateway and streams state to browser tabs
+with Server-Sent Events, so extra tabs do not open extra gateway
+connections.
 
-First, run the development server:
+This is one component of the [MINI-POPI repository](../README.md); the
+offline browser extension and the terminal client live in
+[`../minpop-extension/`](../minpop-extension/README.md) and
+[`../minpop-tui/`](../minpop-tui/README.md).
+
+## Run
+
+Requires Node.js and a Hermes Gateway reachable on the loopback
+interface (`127.0.0.1:9119`).
 
 ```bash
+cd hermes-office
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). The gateway
+session token goes in `hermes-office/.env.local` as
+`HERMES_SESSION_TOKEN` (git-ignored, never commit it). If the Gateway
+badge shows an auth failure after a gateway restart, follow the token
+recovery steps below.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Other scripts:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test    # Vitest unit tests
+npm run lint
+npm run build
+npm start   # serve the production build
+```
 
-## Learn More
+## Layout
 
-To learn more about Next.js, take a look at the following resources:
+```text
+hermes-office/
+└── src/
+    ├── app/         # Page, layout, and API routes
+    │   └── api/     # Hermes events/prompt/session + runtime controls
+    ├── components/  # 3D office scene and RuntimeControl
+    └── lib/         # Agent/office model, Hermes + OpenCode clients,
+                     # runtime registry/SSE, and unit tests beside the code
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The office scene under `src/components/office/` is also copied into
+`minpop-extension/`, which must bundle standalone and run offline;
+scene changes currently need to be applied in both places.
 
 ## Connection reliability (Hermes Gateway)
 
