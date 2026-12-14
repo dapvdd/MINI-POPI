@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "ws": "^8.22.0"
+  },
+  "description": "MINPOP terminal virtual office \u2014 TUI client for the Hermes Gateway",
+  "main": "tui.js",
+  "name": "minpop-tui",
+  "private": true,
+  "scripts": {
+    "mock": "node mock-gateway.js",
+    "start": "node tui.js"
+  },
+  "type": "commonjs",
+  "version": "0.1.0"
+}

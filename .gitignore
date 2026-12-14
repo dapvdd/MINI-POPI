@@ -5,3 +5,6 @@ build/
 .env.*
 !.env.example
 *.log
+.next/
+*.bak
+*.bak-*

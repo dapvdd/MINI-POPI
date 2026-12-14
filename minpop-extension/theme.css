@@ -1,0 +1,61 @@
+/* MINPOP theme for muse.ai — conservative page-level skin.
+ *
+ * Applied as extension content CSS. Deliberately generic: it only sets
+ * the page background, scrollbars, selection and font stacks, so it
+ * degrades gracefully on whatever DOM muse.ai actually has (its
+ * internals could not be inspected from here). It does NOT try to
+ * restyle individual chat components by class name.
+ *
+ * Tokens: hermes-office globals.css + scene palette.
+ *   bg #09090b · fg #ededed · zinc borders #27272a
+ *   monitor cyan #22d3ee / #67e8f9 · emerald #bbf7d0
+ *   scrollbar thumb #3f3f46, hover #52525b
+ */
+
+html {
+  background-color: #09090b !important;
+}
+
+body {
+  background-color: #09090b !important;
+  color: #ededed;
+  font-family: "Geist Sans", "Inter", system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+code,
+pre,
+kbd,
+samp,
+tt {
+  font-family: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas,
+    monospace;
+}
+
+::selection {
+  background: rgba(34, 211, 238, 0.28) !important;
+  color: #ededed;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+  background-clip: padding-box;
+}

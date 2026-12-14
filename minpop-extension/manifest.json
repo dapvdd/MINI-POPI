@@ -1,0 +1,26 @@
+{
+  "content_scripts": [
+    {
+      "css": [
+        "theme.css"
+      ],
+      "js": [
+        "dist/content.js"
+      ],
+      "matches": [
+        "https://muse.ai/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "Docks the live MINPOP 3D virtual office beside the Muse chat, with a MINPOP theme. The office runs fully offline on idle stubs \u2014 no network, no Hermes, no account.",
+  "host_permissions": [],
+  "icons": {
+    "128": "icons/icon128.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "MINPOP Office for Muse",
+  "permissions": [],
+  "version": "0.1.0"
+}

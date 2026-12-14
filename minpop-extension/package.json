@@ -1,0 +1,24 @@
+{
+  "dependencies": {
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "three": "0.186.1"
+  },
+  "description": "Docks the live MINPOP 3D virtual office beside the Muse chat, with a MINPOP theme. No network, no Hermes \u2014 the office runs on hardcoded idle stubs.",
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "0.187.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  },
+  "name": "minpop-office-for-muse",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/content.ts --bundle --minify --format=iife --jsx=automatic --target=es2020 --alias:@=./src --outfile=dist/content.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "version": "0.1.0"
+}
